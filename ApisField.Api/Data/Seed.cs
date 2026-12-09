@@ -3,7 +3,7 @@ namespace ApisField.Api.Data;
 /// <summary>Dados iniciais fictícios, mas plausíveis, da região de Tomar (exemplos da Hive Box).</summary>
 /// <remarks>
 /// Os utilizadores e as palavras-passe coincidem com a tabela do README, para quem testar a app.
-/// As datas são relativas ao momento do seed, para as visitas e os avistamentos parecerem sempre recentes.
+/// As datas são relativas ao momento do seed, para as visitas parecerem sempre recentes.
 /// </remarks>
 public static class Seed
 {
@@ -25,34 +25,41 @@ public static class Seed
         var samuel = new User { Name = "Samuel Ponte", Email = "samuel@apisfield.pt", PasswordHash = PasswordHasher.Hash("Abelha2026!") };
         db.Users.AddRange(admin, andre, samuel);
 
-        // Colmeias: 4 do André, 2 do Samuel. Os valores foram escolhidos para a app mostrar todos os estados:
+        // Apiários: 2 do André, 1 do Samuel.
+        Apiary nabao = new() { Name = "Apiário do Nabão", Label = "Margem do Nabão, Tomar", Latitude = 39.6061, Longitude = -8.4127, Owner = andre };
+        Apiary paialvo = new() { Name = "Apiário de Paialvo", Label = "Paialvo", Latitude = 39.5718, Longitude = -8.4689, Owner = andre };
+        Apiary olalhas = new() { Name = "Apiário de Olalhas", Label = "Olalhas", Latitude = 39.6305, Longitude = -8.3142, Owner = samuel };
+        db.Apiaries.AddRange(nabao, paialvo, olalhas);
+
+        // Colmeias: 2 em cada apiário. Os valores foram escolhidos para a app mostrar todos os estados:
         // "Sobreiro Velho" em perigo (vespa), "Alecrim" em alerta (CO₂ > 3500 ppm),
-        // "Olival de Paialvo" em alerta (bateria < 20 %) e as restantes saudáveis.
+        // "Olival de Paialvo" em alerta (bateria < 20 %) e as restantes saudáveis. Assim, cada apiário do André
+        // tem um estado pior diferente (Nabão em alerta, Paialvo em perigo) e o do Samuel está saudável.
         // São valores de referência: a variação simulada (HiveSimulator) nunca os faz atravessar um limiar.
         // Registadas há 90 dias, para o histórico de 7 dias vir sempre completo.
         var created = now.AddDays(-90);
         Hive[] hives =
         [
-            new() { Name = "Colmeia do Nabão", Model = "pro", Latitude = 39.6061, Longitude = -8.4127, Label = "Margem do Nabão, Tomar",
-                    TempInterior = 34.8, TempExterior = 14.2, Humidity = 61, Weight = 38.4, Co2 = 1450, Battery = 82, Signal = 74, CreatedAt = created, Owner = andre },
-            new() { Name = "Sobreiro Velho", Model = "starter", Latitude = 39.5347, Longitude = -8.3995, Label = "Asseiceira",
-                    TempInterior = 35.1, TempExterior = 13.8, Humidity = 58, Weight = 41.7, Battery = 67, Signal = 55, WaspDetected = true, CreatedAt = created, Owner = andre },
-            new() { Name = "Alecrim", Model = "pro", Latitude = 39.6392, Longitude = -8.3801, Label = "Sabacheira",
-                    TempInterior = 34.2, TempExterior = 12.9, Humidity = 66, Weight = 35.9, Co2 = 3820, Battery = 71, Signal = 62, CreatedAt = created, Owner = andre },
-            new() { Name = "Olival de Paialvo", Model = "starter", Latitude = 39.5718, Longitude = -8.4689, Label = "Paialvo",
-                    TempInterior = 34.6, TempExterior = 14.5, Humidity = 59, Weight = 39.2, Battery = 15, Signal = 48, CreatedAt = created, Owner = andre },
-            new() { Name = "Carvalhal", Model = "starter", Latitude = 39.6305, Longitude = -8.3142, Label = "Olalhas",
-                    TempInterior = 35.0, TempExterior = 12.4, Humidity = 63, Weight = 36.8, Battery = 90, Signal = 81, CreatedAt = created, Owner = samuel },
-            new() { Name = "Rosmaninho", Model = "pro", Latitude = 39.6214, Longitude = -8.4478, Label = "Carregueiros",
-                    TempInterior = 34.4, TempExterior = 13.6, Humidity = 60, Weight = 42.3, Co2 = 1980, Battery = 76, Signal = 69, CreatedAt = created, Owner = samuel },
+            new() { Name = "Colmeia do Nabão", Model = "pro", Apiary = nabao,
+                    TempInterior = 34.8, TempExterior = 14.2, Humidity = 61, Weight = 38.4, Co2 = 1450, Battery = 82, Signal = 74, CreatedAt = created },
+            new() { Name = "Sobreiro Velho", Model = "starter", Apiary = paialvo,
+                    TempInterior = 35.1, TempExterior = 13.8, Humidity = 58, Weight = 41.7, Battery = 67, Signal = 55, WaspDetected = true, CreatedAt = created },
+            new() { Name = "Alecrim", Model = "pro", Apiary = nabao,
+                    TempInterior = 34.2, TempExterior = 12.9, Humidity = 66, Weight = 35.9, Co2 = 3820, Battery = 71, Signal = 62, CreatedAt = created },
+            new() { Name = "Olival de Paialvo", Model = "starter", Apiary = paialvo,
+                    TempInterior = 34.6, TempExterior = 14.5, Humidity = 59, Weight = 39.2, Battery = 15, Signal = 48, CreatedAt = created },
+            new() { Name = "Carvalhal", Model = "starter", Apiary = olalhas,
+                    TempInterior = 35.0, TempExterior = 12.4, Humidity = 63, Weight = 36.8, Battery = 90, Signal = 81, CreatedAt = created },
+            new() { Name = "Rosmaninho", Model = "pro", Apiary = olalhas,
+                    TempInterior = 34.4, TempExterior = 13.6, Humidity = 60, Weight = 42.3, Co2 = 1980, Battery = 76, Signal = 69, CreatedAt = created },
         ];
         db.Hives.AddRange(hives);
 
-        // Visitas: feitas pelo dono da colmeia, às 10h, no próprio local.
+        // Visitas: feitas pelo dono da colmeia, às 10h, no apiário.
         Visit V(Hive h, int daysAgo, bool queen, string brood, string temper, string? treatment, string? notes) => new()
         {
             Hive = h, Date = now.Date.AddDays(-daysAgo).AddHours(10), QueenSeen = queen, BroodLevel = brood, Temperament = temper,
-            Treatment = treatment, Notes = notes, Latitude = h.Latitude, Longitude = h.Longitude, Author = h.Owner,
+            Treatment = treatment, Notes = notes, Latitude = h.Apiary!.Latitude, Longitude = h.Apiary.Longitude, Author = h.Apiary.Owner,
         };
         Visit[] visits =
         [
@@ -66,14 +73,6 @@ public static class Seed
             V(hives[5], 6, true, "forte", "calma", null, "Colocada alça."),
         ];
         db.Visits.AddRange(visits);
-
-        // Avistamentos: concentrados perto da Asseiceira, coerentes com a vespa detetada no "Sobreiro Velho".
-        db.Sightings.AddRange(
-            new WaspSighting { Type = "nest", Latitude = 39.5362, Longitude = -8.4021, Accuracy = 15, Notes = "Ninho num eucalipto, a cerca de 10 m de altura.", Date = now.AddDays(-2), Author = andre },
-            new WaspSighting { Type = "wasp", Latitude = 39.5331, Longitude = -8.3978, Accuracy = 8, Notes = "Várias vespas a atacar a colmeia.", Date = now.AddDays(-2).AddHours(1), Author = andre },
-            new WaspSighting { Type = "wasp", Latitude = 39.6042, Longitude = -8.4150, Accuracy = 20, Date = now.AddDays(-5), Author = samuel },
-            new WaspSighting { Type = "nest", Latitude = 39.6159, Longitude = -8.3907, Accuracy = 30, Notes = "Ninho primário num beiral.", Date = now.AddDays(-11), Author = samuel },
-            new WaspSighting { Type = "wasp", Latitude = 39.5755, Longitude = -8.4612, Accuracy = 12, Date = now.AddDays(-8), Author = admin });
         db.SaveChanges();
     }
 }

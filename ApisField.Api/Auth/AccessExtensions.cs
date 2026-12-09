@@ -10,12 +10,20 @@ namespace ApisField.Api.Auth;
 /// </remarks>
 public static class AccessExtensions
 {
-    /// <summary>As colmeias do utilizador, ou todas se for admin.</summary>
+    /// <summary>Os apiários do utilizador, ou todos se for admin.</summary>
+    public static IQueryable<Apiary> VisibleTo(this IQueryable<Apiary> apiaries, ClaimsPrincipal principal)
+    {
+        if (principal.IsAdmin()) return apiaries;
+        var userId = principal.UserId();
+        return apiaries.Where(a => a.OwnerId == userId);
+    }
+
+    /// <summary>As colmeias do utilizador (as dos seus apiários), ou todas se for admin.</summary>
     public static IQueryable<Hive> VisibleTo(this IQueryable<Hive> hives, ClaimsPrincipal principal)
     {
         if (principal.IsAdmin()) return hives;
         var userId = principal.UserId();
-        return hives.Where(h => h.OwnerId == userId);
+        return hives.Where(h => h.Apiary!.OwnerId == userId);
     }
 
     /// <summary>As visitas às colmeias do utilizador, ou todas se for admin.</summary>
@@ -23,7 +31,7 @@ public static class AccessExtensions
     {
         if (principal.IsAdmin()) return visits;
         var userId = principal.UserId();
-        return visits.Where(v => v.Hive!.OwnerId == userId);
+        return visits.Where(v => v.Hive!.Apiary!.OwnerId == userId);
     }
 
     /// <summary>Os alertas das colmeias do utilizador, ou todos se for admin.</summary>
@@ -31,7 +39,7 @@ public static class AccessExtensions
     {
         if (principal.IsAdmin()) return alerts;
         var userId = principal.UserId();
-        return alerts.Where(a => a.Hive!.OwnerId == userId);
+        return alerts.Where(a => a.Hive!.Apiary!.OwnerId == userId);
     }
 
     /// <summary>As fotografias das visitas às colmeias do utilizador, ou todas se for admin.</summary>
@@ -39,6 +47,6 @@ public static class AccessExtensions
     {
         if (principal.IsAdmin()) return photos;
         var userId = principal.UserId();
-        return photos.Where(p => p.Visit!.Hive!.OwnerId == userId);
+        return photos.Where(p => p.Visit!.Hive!.Apiary!.OwnerId == userId);
     }
 }

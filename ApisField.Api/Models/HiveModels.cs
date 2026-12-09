@@ -7,8 +7,8 @@ namespace ApisField.Api.Models;
 
 /// <summary>Corpo de POST /api/hives e de PUT /api/hives/{id}.</summary>
 /// <remarks>
-/// A latitude e a longitude são anuláveis só para se distinguir um campo em falta do valor por omissão (0),
-/// que passaria como válido e poria a colmeia no golfo da Guiné.
+/// O <see cref="ApiaryId"/> é anulável só para se distinguir um campo em falta do valor por omissão (0).
+/// Que o apiário existe e é do utilizador certo vê-se no controller, porque precisa da base de dados.
 /// </remarks>
 public record HiveRequest(
     [Required(ErrorMessage = "O nome é obrigatório.")]
@@ -18,42 +18,42 @@ public record HiveRequest(
     [AllowedValues("starter", "pro", ErrorMessage = "O modelo tem de ser starter ou pro.")]
     string? Model,
 
-    [Required(ErrorMessage = "A latitude é obrigatória.")]
-    [Range(-90d, 90d, ErrorMessage = "A latitude tem de estar entre -90 e 90.")]
-    double? Latitude,
-
-    [Required(ErrorMessage = "A longitude é obrigatória.")]
-    [Range(-180d, 180d, ErrorMessage = "A longitude tem de estar entre -180 e 180.")]
-    double? Longitude,
-
-    [StringLength(100, ErrorMessage = "A descrição do local tem no máximo 100 caracteres.")]
-    string? Label)
+    [Required(ErrorMessage = "O apiário é obrigatório.")]
+    int? ApiaryId)
 {
     /// <summary>Passa os dados do pedido, já validados, para a entidade. Os valores dos sensores não mudam.</summary>
-    public void ApplyTo(Hive hive)
+    public void ApplyTo(Hive hive, Apiary apiary)
     {
         hive.Name = Name!.Trim();
         hive.Model = Model!;
-        hive.Latitude = Latitude!.Value;
-        hive.Longitude = Longitude!.Value;
-        hive.Label = Label?.Trim() ?? "";
+        hive.ApiaryId = apiary.Id;
+        hive.Apiary = apiary;
     }
 }
 
-/// <summary>Localização da colmeia no formato do contrato.</summary>
+/// <summary>Localização da colmeia no formato do contrato: a do apiário onde está.</summary>
 public record HiveLocation(double Latitude, double Longitude, string Label);
 
 /// <summary>Colmeia no formato do contrato, com a leitura e o estado do instante do pedido.</summary>
-public record HiveResponse(int Id, string Name, string Model, string Status, HiveLocation Location,
-    HiveSensors Sensors, DateTime LastUpdate, int OwnerId)
+public record HiveResponse(int Id, string Name, string Model, string Status, int ApiaryId, string ApiaryName,
+    HiveLocation Location, HiveSensors Sensors, DateTime LastUpdate, int OwnerId)
 {
     /// <summary>Lê os sensores simulados no instante <paramref name="now"/> e calcula o estado.</summary>
+    /// <remarks>Exige o apiário carregado (<c>Include</c>): a localização e o dono vêm dele.</remarks>
     public static HiveResponse From(Hive h, DateTime now)
     {
         var sensors = HiveSimulator.Read(h, now);
-        var status = HiveRules.Status(HiveRules.Conditions(h.Model, sensors), lastReading: now, now);
-        return new(h.Id, h.Name, h.Model, status, new(h.Latitude, h.Longitude, h.Label), sensors, now, h.OwnerId);
+        var a = h.Apiary!;
+        return new(h.Id, h.Name, h.Model, StatusOf(h, sensors, now), a.Id, a.Name, new(a.Latitude, a.Longitude, a.Label),
+            sensors, now, a.OwnerId);
     }
+
+    /// <summary>Estado da colmeia no instante <paramref name="now"/>.</summary>
+    public static string StatusOf(Hive h, DateTime now) => StatusOf(h, HiveSimulator.Read(h, now), now);
+
+    // As leituras são simuladas no próprio instante, por isso a última leitura é sempre "agora".
+    private static string StatusOf(Hive h, HiveSensors sensors, DateTime now) =>
+        HiveRules.Status(HiveRules.Conditions(h.Model, sensors), lastReading: now, now);
 }
 
 /// <summary>Valor de um sensor num dia. <see cref="Value"/> 0 quer dizer sem dados (contrato).</summary>

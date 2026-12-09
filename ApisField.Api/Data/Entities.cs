@@ -23,7 +23,32 @@ public class User
     public string Role { get; set; } = "user";
 }
 
-/// <summary>Colmeia com sensores (Hive Box). Guarda a localização e os valores de referência de cada sensor.</summary>
+/// <summary>Apiário: o terreno onde estão várias colmeias, lado a lado.</summary>
+/// <remarks>
+/// O GPS do telemóvel tem 5 a 15 m de erro e as colmeias de um apiário estão a 1–2 m umas das outras: a app
+/// identifica o apiário pelo GPS e o apicultor escolhe a colmeia. Por isso as coordenadas ficam aqui e não na colmeia.
+/// </remarks>
+public class Apiary
+{
+    public int Id { get; set; }
+
+    /// <summary>Nome apresentado na app (2–60 caracteres).</summary>
+    public required string Name { get; set; }
+
+    /// <summary>Descrição curta do local (ex.: "Asseiceira"), até 100 caracteres.</summary>
+    public string Label { get; set; } = "";
+
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+
+    /// <summary>Dono do apiário e, com ele, de todas as colmeias que lá estão.</summary>
+    public int OwnerId { get; set; }
+    public User? Owner { get; set; }
+
+    public List<Hive> Hives { get; set; } = [];
+}
+
+/// <summary>Colmeia com sensores (Hive Box). Guarda o apiário onde está e os valores de referência de cada sensor.</summary>
 /// <remarks>
 /// Nenhuma colmeia tem hardware real, por isso as leituras são simuladas (<see cref="HiveSimulator"/>):
 /// partem dos valores guardados aqui e variam com a hora do dia. O estado (<c>healthy</c>, <c>warning</c>,
@@ -38,11 +63,9 @@ public class Hive
     /// <summary><c>"starter"</c> ou <c>"pro"</c>. Só o modelo Pro tem sensor de CO₂.</summary>
     public string Model { get; set; } = "starter";
 
-    public double Latitude { get; set; }
-    public double Longitude { get; set; }
-
-    /// <summary>Descrição curta do local (ex.: "Asseiceira"), até 100 caracteres.</summary>
-    public string Label { get; set; } = "";
+    /// <summary>Apiário onde a colmeia está. A colmeia não tem coordenadas nem dono próprios: usa os do apiário.</summary>
+    public int ApiaryId { get; set; }
+    public Apiary? Apiary { get; set; }
 
     /// <summary>Temperatura no interior da colmeia, em °C.</summary>
     public double TempInterior { get; set; } = 34.8;
@@ -70,9 +93,6 @@ public class Hive
 
     /// <summary>Instante (UTC) em que a colmeia foi registada. O histórico não tem dados antes deste dia.</summary>
     public DateTime CreatedAt { get; set; }
-
-    public int OwnerId { get; set; }
-    public User? Owner { get; set; }
 }
 
 /// <summary>Alerta gerado quando uma leitura ultrapassa um limiar (ver <see cref="HiveRules"/>).</summary>
@@ -153,28 +173,4 @@ public class Photo
 
     /// <summary>Nome do ficheiro na pasta das fotografias, gerado pela API.</summary>
     public required string FileName { get; set; }
-}
-
-/// <summary>Avistamento de vespa asiática (<i>Vespa velutina</i>) ou de um ninho, partilhado entre todos os utilizadores.</summary>
-public class WaspSighting
-{
-    public int Id { get; set; }
-
-    /// <summary><c>"wasp"</c> (vespa) ou <c>"nest"</c> (ninho).</summary>
-    public required string Type { get; set; }
-
-    public double Latitude { get; set; }
-    public double Longitude { get; set; }
-
-    /// <summary>Precisão do GPS no momento do registo, em metros.</summary>
-    public double? Accuracy { get; set; }
-
-    public string? Notes { get; set; }
-
-    /// <summary>Data e hora (UTC) do avistamento.</summary>
-    public DateTime Date { get; set; }
-
-    /// <summary>Autor do registo. Só ele (ou o admin) pode editar ou apagar o avistamento.</summary>
-    public int AuthorId { get; set; }
-    public User? Author { get; set; }
 }
