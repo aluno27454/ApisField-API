@@ -12,11 +12,11 @@ namespace ApisField.Api.Data;
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
+    public DbSet<Apiary> Apiaries => Set<Apiary>();
     public DbSet<Hive> Hives => Set<Hive>();
     public DbSet<Visit> Visits => Set<Visit>();
     public DbSet<Photo> Photos => Set<Photo>();
     public DbSet<Alert> Alerts => Set<Alert>();
-    public DbSet<WaspSighting> Sightings => Set<WaspSighting>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -32,6 +32,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     {
         // O registo devolve 409 para emails repetidos; o índice garante-o mesmo com pedidos em simultâneo.
         b.Entity<User>().HasIndex(u => u.Email).IsUnique();
+
+        // Um apiário com colmeias não se apaga (409): a base de dados também o recusa, mesmo com pedidos em simultâneo.
+        b.Entity<Hive>().HasOne(h => h.Apiary).WithMany(a => a.Hives).OnDelete(DeleteBehavior.Restrict);
 
         // DELETE /api/hives/{id} apaga também as visitas e os alertas dessa colmeia (contrato).
         b.Entity<Visit>().HasOne(v => v.Hive).WithMany().OnDelete(DeleteBehavior.Cascade);

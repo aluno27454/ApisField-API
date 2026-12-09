@@ -16,9 +16,8 @@ Este é o contrato entre a API e a app Android. Qualquer alteração às rotas o
 | 200 / 201 / 204 | Sucesso |
 | 400 | Validação falhou: `ValidationProblemDetails`, com os erros por campo em `errors` |
 | 401 | Sem token, token inválido ou expirado |
-| 403 | Autenticado, mas sem permissão (ex.: editar o avistamento de outro utilizador) |
-| 404 | Não existe, **ou é de outro utilizador**. Colmeias e visitas alheias devolvem 404, para não revelar que existem |
-| 409 | Conflito (email já registado) |
+| 404 | Não existe, **ou é de outro utilizador**. Apiários, colmeias e visitas alheios devolvem 404, para não revelar que existem |
+| 409 | Conflito: email já registado, ou apagar um apiário que ainda tem colmeias |
 
 ## Modelos
 
@@ -26,12 +25,16 @@ Este é o contrato entre a API e a app Android. Qualquer alteração às rotas o
 User         { id, name, email, role: "user" | "admin" }
 AuthResult   { token, user: User }
 
-HiveLocation { latitude, longitude, label }
+Apiary       { id, name, label, latitude, longitude, ownerId, hiveCount,
+               status: "healthy" | "warning" | "danger" | "offline" | null }   // null sem colmeias
+
+HiveLocation { latitude, longitude, label }                        // as do apiário
 HiveSensors  { tempInterior, tempExterior, humidity, weight, co2 (null no modelo starter),
                battery, signal, waspDetected }
 Hive         { id, name, model: "starter" | "pro",
                status: "healthy" | "warning" | "danger" | "offline",
-               location: HiveLocation, sensors: HiveSensors, lastUpdate, ownerId }
+               apiaryId, apiaryName, location: HiveLocation, sensors: HiveSensors,
+               lastUpdate, ownerId }                               // ownerId = dono do apiário
 
 SensorReading { label ("Seg".."Dom"), date ("2026-11-13"), value }   // value 0 = sem dados
 HiveHistory   { temperature: SensorReading[7], weight: SensorReading[7],
@@ -43,10 +46,13 @@ Alert  { id, hiveId, hiveName, type: "wasp" | "temperature" | "weight" | "batter
 Visit  { id, hiveId, hiveName, date, queenSeen, broodLevel: "fraca" | "media" | "forte",
          temperament: "calma" | "nervosa" | "agressiva", treatment?, notes?,
          latitude?, longitude?, photoIds: int[], authorId }
-
-WaspSighting { id, type: "wasp" | "nest", latitude, longitude, accuracy?, notes?, date,
-               photoId?, authorId, authorName, distanceKm? }   // distanceKm só quando se envia lat/lng
 ```
+
+## Apiários
+
+Um apiário é um terreno com várias colmeias lado a lado. O GPS do telemóvel tem 5 a 15 m de erro e as colmeias de um apiário estão a 1–2 m umas das outras, por isso a app identifica o **apiário** pelo GPS e o apicultor escolhe a colmeia. As colmeias não têm coordenadas próprias: a `location` de uma colmeia é a do apiário onde está.
+
+Cada colmeia pertence a um apiário, e o dono da colmeia é o dono do apiário. Ao criar ou editar uma colmeia, o `apiaryId` tem de ser de um apiário do próprio utilizador; caso contrário, 400 no campo `apiaryId` (a mesma resposta para um apiário que não existe). O admin pode criar colmeias em qualquer apiário, e a colmeia fica do dono desse apiário, mas não pode mudar uma colmeia para um apiário de outro dono. Um apiário com colmeias não se apaga (409): primeiro apagam-se as colmeias ou mudam-se para outro apiário.
 
 ## Estado e alertas
 
@@ -58,6 +64,8 @@ O estado de uma colmeia é calculado a partir das leituras:
 | `warning` | CO₂ > 3500 ppm (só no modelo Pro), bateria < 20 % **ou** sinal < 30 % |
 | `offline` | Sem leituras há mais de 2 horas |
 | `healthy` | Nenhuma das anteriores |
+
+O estado de um apiário é o pior entre as suas colmeias, por esta ordem: `danger`, `warning`, `offline`, `healthy`. Um apiário sem colmeias tem `status` null.
 
 Cada limiar ultrapassado gera um `Alert`, sem duplicar enquanto a condição se mantiver. Se a condição passar e voltar, gera um alerta novo. Os alertas são gerados quando a app pede `GET /api/alerts`, com a leitura desse instante. Gravidade: `danger` para `wasp` e `temperature`, `warning` para `co2`, `battery` e `signal`. O tipo `weight` fica reservado: o contrato não define um limiar para o peso, por isso ainda não é gerado.
 
@@ -73,10 +81,15 @@ O histórico (`HiveHistory`) tem um valor por dia, dos últimos 7 dias, do mais 
 | POST | `/api/auth/register` | `{ name, email, password }` | 201 `AuthResult` · 409 |
 | POST | `/api/auth/login` | `{ email, password }` | 200 `AuthResult` · 401 |
 | GET | `/api/me` | — | `User` |
-| GET | `/api/hives` | — | `Hive[]` do utilizador (o admin vê todas) |
+| GET | `/api/apiaries` | — | `Apiary[]` do utilizador (o admin vê todos) |
+| GET | `/api/apiaries/{id}` | — | `Apiary` |
+| POST | `/api/apiaries` | `{ name, label, latitude, longitude }` | 201 `Apiary` |
+| PUT | `/api/apiaries/{id}` | igual ao POST | `Apiary` |
+| DELETE | `/api/apiaries/{id}` | — | 204 · 409 se ainda tiver colmeias |
+| GET | `/api/hives?apiaryId=` | — | `Hive[]` do utilizador (o admin vê todas); `apiaryId` é opcional (404 se o apiário for de outro utilizador) |
 | GET | `/api/hives/{id}` | — | `Hive` |
 | GET | `/api/hives/{id}/history` | — | `HiveHistory` |
-| POST | `/api/hives` | `{ name, model, latitude, longitude, label }` | 201 `Hive` |
+| POST | `/api/hives` | `{ name, model, apiaryId }` | 201 `Hive` |
 | PUT | `/api/hives/{id}` | igual ao POST | `Hive` |
 | DELETE | `/api/hives/{id}` | — | 204; apaga também as visitas, as fotos e os alertas |
 | GET | `/api/alerts` | — | `Alert[]`, do mais recente para o mais antigo |
@@ -90,12 +103,6 @@ O histórico (`HiveHistory`) tem um valor por dia, dos últimos 7 dias, do mais 
 | POST | `/api/visits/{id}/photos` | corpo binário `image/jpeg` | 201 `{ id }` |
 | GET | `/api/photos/{id}` | — | `image/jpeg` |
 | DELETE | `/api/photos/{id}` | — | 204 |
-| GET | `/api/sightings?lat=&lng=&radiusKm=` | — | `WaspSighting[]`: com `lat`/`lng`, os que estão dentro do raio (10 km por omissão), do mais perto para o mais longe; sem eles, todos, do mais recente para o mais antigo |
-| GET | `/api/sightings/{id}` | — | `WaspSighting` |
-| POST | `/api/sightings` | `{ type, latitude, longitude, accuracy, notes, date }` | 201 `WaspSighting` |
-| PUT | `/api/sightings/{id}` | igual ao POST | `WaspSighting` (só o autor ou o admin) |
-| DELETE | `/api/sightings/{id}` | — | 204 (só o autor ou o admin) |
-| POST | `/api/sightings/{id}/photo` | `image/jpeg` | 201 `{ id }`; substitui a foto anterior |
 
 ## Validação (400)
 
@@ -105,7 +112,8 @@ O histórico (`HiveHistory`) tem um valor por dia, dos últimos 7 dias, do mais 
 | `email` | Formato válido, até 120 caracteres |
 | `password` | Pelo menos 8 caracteres, com pelo menos uma letra e um dígito |
 | `model` | `starter` ou `pro` |
-| `latitude` / `longitude` | Entre −90 e 90 / entre −180 e 180 |
+| `apiaryId` (colmeia) | Obrigatório; um apiário do utilizador |
+| `latitude` / `longitude` | Obrigatórias no apiário, opcionais na visita. Entre −90 e 90 / entre −180 e 180 |
 | `label` | Até 100 caracteres |
 | `date` (visita) | No máximo 5 minutos no futuro |
 | `broodLevel` / `temperament` | Valores do contrato |

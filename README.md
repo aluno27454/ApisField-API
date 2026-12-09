@@ -1,6 +1,6 @@
 # ApisField API
 
-API REST que serve a app Android [ApisField](https://github.com/aluno27454/ApisField): autenticação, colmeias e leituras dos sensores, alertas, visitas com fotografias e avistamentos de vespa asiática.
+API REST que serve a app Android [ApisField](https://github.com/aluno27454/ApisField): autenticação, apiários, colmeias e leituras dos sensores, alertas e visitas com fotografias.
 
 Trabalho prático de **Desenvolvimento de Aplicações Móveis**, Licenciatura em Engenharia Informática, Universidade Politécnica de Tomar, 2026/27. A API dá suporte à app e não é avaliada. Os dados iniciais são fictícios, mas plausíveis (região de Tomar).
 
