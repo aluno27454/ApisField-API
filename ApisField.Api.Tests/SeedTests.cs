@@ -8,11 +8,11 @@ namespace ApisField.Api.Tests;
 public class SeedTests
 {
     /// <summary>Conta os registos de cada tabela. Aceder a <c>factory.Services</c> arranca a API e, com ela, o seed.</summary>
-    private static (int users, int hives, int visits, int sightings) Counts(ApiFactory factory)
+    private static (int users, int apiaries, int hives, int visits) Counts(ApiFactory factory)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        return (db.Users.Count(), db.Hives.Count(), db.Visits.Count(), db.Sightings.Count());
+        return (db.Users.Count(), db.Apiaries.Count(), db.Hives.Count(), db.Visits.Count());
     }
 
     [Fact]
@@ -20,12 +20,25 @@ public class SeedTests
     {
         using var factory = new ApiFactory();
 
-        var (users, hives, visits, sightings) = Counts(factory);
+        var (users, apiaries, hives, visits) = Counts(factory);
 
         Assert.Equal(3, users);
+        Assert.Equal(3, apiaries);
         Assert.Equal(6, hives);
         Assert.True(visits > 0);
-        Assert.True(sightings > 0);
+    }
+
+    [Fact]
+    public void Seed_ColmeiasDoAndreEmDoisApiarios_EDoSamuelEmUm()
+    {
+        using var factory = new ApiFactory();
+
+        var porDono = factory.Query(db => db.Hives
+            .GroupBy(h => h.Apiary!.Owner!.Email)
+            .ToDictionary(g => g.Key, g => (colmeias: g.Count(), apiarios: g.Select(h => h.ApiaryId).Distinct().Count())));
+
+        Assert.Equal((4, 2), porDono["andre@apisfield.pt"]);
+        Assert.Equal((2, 1), porDono["samuel@apisfield.pt"]);
     }
 
     [Fact]
