@@ -23,11 +23,11 @@ public static class HiveSimulator
     public static HiveSensors Read(Hive hive, DateTime at)
     {
         // Até 2 horas de desfasamento, para as colmeias não variarem todas ao mesmo tempo.
-        var phase = new Random(hive.Id).NextDouble() * 2;
+        var phase = Noise(hive.Id, PhaseStream) * 2;
 
         // Desvio do dia, entre −0,5 e 0,5: o mesmo o dia todo, diferente de dia para dia.
         var day = (int)(at.Date - DateTime.UnixEpoch).TotalDays;
-        var shift = new Random(hive.Id * 10_007 + day).NextDouble() - 0.5;
+        var shift = Noise(hive.Id, day) - 0.5;
 
         // Ciclo diário: 1 por volta das 15h (mais calor, abelhas fora a forragear), −1 por volta das 3h.
         var sun = Math.Sin((at.TimeOfDay.TotalHours - phase - 9) / 24 * 2 * Math.PI);
@@ -42,6 +42,24 @@ public static class HiveSimulator
             Battery: hive.Battery,
             Signal: Math.Clamp(hive.Signal + (int)Math.Round(4 * shift), 0, 100),
             WaspDetected: hive.WaspDetected);
+    }
+
+    /// <summary>Sequência do desfasamento: um número que nunca é um dia (os dias contam a partir de 1970).</summary>
+    private const int PhaseStream = -1;
+
+    /// <summary>Número entre 0 e 1, sempre o mesmo para o mesmo par (<paramref name="hiveId"/>, <paramref name="stream"/>).</summary>
+    /// <remarks>
+    /// Usa o SplitMix64, que mistura bem pares seguidos: (1, 20400) e (1, 20401) dão números sem relação.
+    /// O <see cref="Random"/> com semente não serve, porque sementes seguidas dão primeiros valores parecidos
+    /// (o histórico saía em zigue-zague), e o <see cref="HashCode"/> muda de execução para execução.
+    /// </remarks>
+    private static double Noise(int hiveId, int stream)
+    {
+        var z = ((ulong)(uint)hiveId << 32 | (uint)stream) + 0x9E3779B97F4A7C15;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EB;
+        z ^= z >> 31;
+        return (z >> 11) * (1.0 / (1UL << 53)); // os 53 bits de cima, em [0, 1)
     }
 
     private static double Round(double value) => Math.Round(value, 1);
