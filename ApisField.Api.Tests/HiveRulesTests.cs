@@ -34,6 +34,32 @@ public class HiveRulesTests
     }
 
     [Fact]
+    public void Simulacao_DiasSeguidos_NaoAlternamEntreDoisValores()
+    {
+        // O desvio do dia vem de uma semente que muda um pouco de dia para dia. Se a semente não for bem
+        // misturada, dias seguidos dão desvios quase iguais e o gráfico de 7 dias sai em zigue-zague.
+        for (var id = 1; id <= 6; id++)
+            for (var semana = 0; semana < 8; semana++)
+            {
+                var dias = Enumerable.Range(0, 7)
+                    .Select(d => HiveSimulator.Read(Colmeia(id), Agora.Date.AddDays(semana * 7 + d).AddHours(12)))
+                    .ToArray();
+
+                var peso = dias.Select(s => s.Weight).ToArray();
+                var co2 = dias.Select(s => s.Co2!.Value).ToArray();
+
+                Assert.False(Alterna(peso), $"colmeia {id}, semana {semana}: {string.Join(" · ", peso)}");
+                Assert.False(Alterna(co2), $"colmeia {id}, semana {semana}: {string.Join(" · ", co2)}");
+                // O CO₂ varia dezenas de ppm por dia: em 7 dias tem de haver vários valores. O peso varia só
+                // ±0,2 kg, arredondado a 0,1, por isso pode repetir-se por acaso e não entra nesta verificação.
+                Assert.True(co2.Distinct().Count() >= 3, $"colmeia {id}, semana {semana}: {string.Join(" · ", co2)}");
+            }
+    }
+
+    /// <summary>Os 7 valores repetem-se de dois em dois (a · b · a · b · …).</summary>
+    private static bool Alterna(double[] valores) => Enumerable.Range(0, valores.Length - 2).All(i => valores[i] == valores[i + 2]);
+
+    [Fact]
     public void Simulacao_Starter_NaoTemCo2()
     {
         Assert.Null(HiveSimulator.Read(Colmeia(model: "starter"), Agora).Co2);
