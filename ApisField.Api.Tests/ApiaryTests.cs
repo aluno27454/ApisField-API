@@ -168,7 +168,11 @@ public class ApiaryTests
         var res = await (await f.SamuelAsync()).DeleteAsync($"/api/apiaries/{id}");
 
         Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
-        Assert.Equal(409, (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetInt32());
+        var problem = await res.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(409, problem.GetProperty("status").GetInt32());
+        // A app trata o utilizador por "tu".
+        Assert.Equal("O apiário tem colmeias. Apaga-as ou muda-as para outro apiário primeiro.",
+            problem.GetProperty("title").GetString());
         Assert.Equal(2, f.Query(db => db.Hives.Count(h => h.ApiaryId == id)));
     }
 
