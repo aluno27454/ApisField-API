@@ -79,5 +79,5 @@ public class ApiariesController(AppDbContext db) : ControllerBase
     }
 
     private ObjectResult HasHives() => Problem(statusCode: StatusCodes.Status409Conflict,
-        title: "O apiário tem colmeias. Apague-as ou mude-as para outro apiário primeiro.");
+        title: "O apiário tem colmeias. Apaga-as ou muda-as para outro apiário primeiro.");
 }

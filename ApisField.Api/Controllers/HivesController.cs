@@ -104,7 +104,7 @@ public class HivesController(AppDbContext db, PhotoStore store) : ControllerBase
     /// </summary>
     private IActionResult InvalidApiary()
     {
-        ModelState.AddModelError(nameof(HiveRequest.ApiaryId), "O apiário não existe ou não é seu.");
+        ModelState.AddModelError(nameof(HiveRequest.ApiaryId), "O apiário não existe ou não é teu.");
         return ValidationProblem(ModelState);
     }
 }

@@ -47,6 +47,8 @@ public class HiveTests
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         var errors = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
         Assert.Equal(["apiaryId"], errors.EnumerateObject().Select(e => e.Name));
+        // A app trata o utilizador por "tu".
+        Assert.Equal("O apiário não existe ou não é teu.", errors.GetProperty("apiaryId")[0].GetString());
     }
 
     // ---- Listar e ler ----
