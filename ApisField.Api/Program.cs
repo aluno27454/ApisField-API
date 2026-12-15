@@ -58,7 +58,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     DatabaseFile.Prepare(db);
-    Seed.Run(db);
+    Seed.Run(db, app.Configuration["Seed:AdminPassword"]);
 }
 
 app.UseAuthentication();

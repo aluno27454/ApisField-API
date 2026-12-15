@@ -13,14 +13,24 @@ public static class Seed
     /// de se duplicarem a cada reinício da API (coberto por <c>SeedTests</c>).
     /// Grava tudo num único <c>SaveChanges</c>, ou seja, numa só transação: ou fica tudo, ou nada.
     /// </remarks>
-    public static void Run(AppDbContext db)
+    /// <param name="db">Base de dados a preencher.</param>
+    /// <param name="adminPassword">
+    /// Palavra-passe do administrador (<c>Seed:AdminPassword</c>). Não está no código porque o repositório
+    /// é público e esta conta vê e altera os dados de todos.
+    /// </param>
+    /// <exception cref="InvalidOperationException">Se for preciso criar o administrador e a palavra-passe faltar.</exception>
+    public static void Run(AppDbContext db, string? adminPassword)
     {
         if (db.Users.Any()) return;
+
+        if (string.IsNullOrWhiteSpace(adminPassword))
+            throw new InvalidOperationException(
+                "Falta a palavra-passe do administrador, Seed:AdminPassword. Em produção define-se na variável de ambiente Seed__AdminPassword.");
 
         var now = DateTime.UtcNow;
 
         // Utilizadores (ver README).
-        var admin = new User { Name = "Administrador", Email = "admin@apisfield.pt", PasswordHash = PasswordHasher.Hash("Admin2026!"), Role = "admin" };
+        var admin = new User { Name = "Administrador", Email = "admin@apisfield.pt", PasswordHash = PasswordHasher.Hash(adminPassword), Role = "admin" };
         var andre = new User { Name = "André Vassalo", Email = "andre@apisfield.pt", PasswordHash = PasswordHasher.Hash("Abelha2026!") };
         var samuel = new User { Name = "Samuel Ponte", Email = "samuel@apisfield.pt", PasswordHash = PasswordHasher.Hash("Abelha2026!") };
         db.Users.AddRange(admin, andre, samuel);
