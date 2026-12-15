@@ -1,4 +1,5 @@
 using ApisField.Api.Data;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -93,6 +94,28 @@ public class SeedTests
         Assert.NotEqual("Admin2026!", admin.PasswordHash);
         Assert.True(PasswordHasher.Verify("Admin2026!", admin.PasswordHash));
         Assert.False(PasswordHasher.Verify("errada", admin.PasswordHash));
+    }
+
+    [Fact]
+    public void Seed_PalavraPasseDoAdminVemDaConfiguracao()
+    {
+        using var original = new ApiFactory();
+        using var factory = original.WithWebHostBuilder(b => b.UseSetting("Seed:AdminPassword", "OutraPalavra2026!"));
+        using var scope = factory.Services.CreateScope();
+        var admin = scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.Single(u => u.Role == "admin");
+
+        Assert.True(PasswordHasher.Verify("OutraPalavra2026!", admin.PasswordHash));
+        Assert.False(PasswordHasher.Verify("Admin2026!", admin.PasswordHash));
+    }
+
+    [Fact]
+    public void Seed_SemPalavraPasseDoAdmin_NaoArranca()
+    {
+        using var original = new ApiFactory();
+        using var factory = original.WithWebHostBuilder(b => b.UseSetting("Seed:AdminPassword", ""));
+
+        var erro = Assert.Throws<InvalidOperationException>(() => factory.Services);
+        Assert.Contains("Seed:AdminPassword", erro.Message);
     }
 
     [Fact]
