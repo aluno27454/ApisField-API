@@ -1,4 +1,5 @@
 using ApisField.Api.Data;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -42,6 +43,31 @@ public class SeedTests
     }
 
     [Fact]
+    public void Arranque_CriaAPastaDaBaseDeDados()
+    {
+        // No Azure, a pasta /home/data ainda não existe no primeiro arranque.
+        var folder = Path.Combine(Path.GetTempPath(), $"apisfield-pasta-{Guid.NewGuid():N}");
+        try
+        {
+            using var factory = new ApiFactory(Path.Combine(folder, "data", "apisfield.db"));
+            Assert.Equal(3, factory.Query(db => db.Users.Count()));
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Arranque_NaoUsaOModoWal()
+    {
+        // O modo WAL não funciona em discos de rede, como a pasta /home do Azure.
+        using var factory = new ApiFactory();
+        Assert.Equal("delete", factory.Query(db =>
+            db.Database.SqlQueryRaw<string>("SELECT journal_mode AS Value FROM pragma_journal_mode").Single()));
+    }
+
+    [Fact]
     public void Seed_NaoDuplicaAoReiniciar()
     {
         // Arranca e para a API mantendo o ficheiro; depois volta a arrancá-la sobre o mesmo ficheiro.
@@ -68,6 +94,28 @@ public class SeedTests
         Assert.NotEqual("Admin2026!", admin.PasswordHash);
         Assert.True(PasswordHasher.Verify("Admin2026!", admin.PasswordHash));
         Assert.False(PasswordHasher.Verify("errada", admin.PasswordHash));
+    }
+
+    [Fact]
+    public void Seed_PalavraPasseDoAdminVemDaConfiguracao()
+    {
+        using var original = new ApiFactory();
+        using var factory = original.WithWebHostBuilder(b => b.UseSetting("Seed:AdminPassword", "OutraPalavra2026!"));
+        using var scope = factory.Services.CreateScope();
+        var admin = scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.Single(u => u.Role == "admin");
+
+        Assert.True(PasswordHasher.Verify("OutraPalavra2026!", admin.PasswordHash));
+        Assert.False(PasswordHasher.Verify("Admin2026!", admin.PasswordHash));
+    }
+
+    [Fact]
+    public void Seed_SemPalavraPasseDoAdmin_NaoArranca()
+    {
+        using var original = new ApiFactory();
+        using var factory = original.WithWebHostBuilder(b => b.UseSetting("Seed:AdminPassword", ""));
+
+        var erro = Assert.Throws<InvalidOperationException>(() => factory.Services);
+        Assert.Contains("Seed:AdminPassword", erro.Message);
     }
 
     [Fact]

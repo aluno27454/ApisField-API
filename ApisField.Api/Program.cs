@@ -53,12 +53,12 @@ builder.Services.AddSingleton<PhotoStore>();
 var app = builder.Build();
 
 // Cria o esquema e os dados iniciais antes de aceitar pedidos.
-// Os dois passos são idempotentes: num reinício, com a base de dados já preenchida, não fazem nada.
+// Os passos são idempotentes: num reinício, com a base de dados já preenchida, não fazem nada.
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    db.Database.EnsureCreated();
-    Seed.Run(db);
+    DatabaseFile.Prepare(db);
+    Seed.Run(db, app.Configuration["Seed:AdminPassword"]);
 }
 
 app.UseAuthentication();
