@@ -46,12 +46,24 @@ az webapp deploy -g apisfield -n apisfield-api --src-path api.zip --type zip
 curl https://apisfield-api.azurewebsites.net/api/health      # {"status":"ok"}
 ```
 
+No Windows, no PowerShell 7 (`pwsh`):
+
+```powershell
+Remove-Item publish, api.zip -Recurse -Force -ErrorAction SilentlyContinue
+dotnet publish ApisField.Api -c Release -o publish
+Remove-Item publish/appsettings.Development.json
+Compress-Archive -Path publish/* -DestinationPath api.zip
+az webapp deploy -g apisfield -n apisfield-api --src-path api.zip --type zip
+```
+
+Não usar o `Compress-Archive` do Windows PowerShell 5.1: pode gravar os caminhos com `\`, que o Linux do Azure não trata como pastas.
+
 Os dados mantêm-se, porque ficam em `/home/data`, fora da pasta da aplicação. Não há migrações: se as entidades mudarem, a base de dados tem de ser apagada para ser criada de novo, e perdem-se os dados.
 
 ### Criar de raiz
 
 ```bash
-az group create -n apisfield -l spaincentral
+az group create -n apisfield -l swedencentral
 az appservice plan create -g apisfield -n apisfield-plan --is-linux --sku B1 -l swedencentral
 az webapp create -g apisfield -p apisfield-plan -n apisfield-api --runtime "DOTNETCORE:10.0" --https-only true
 az webapp config set -g apisfield -n apisfield-api --always-on true --ftps-state Disabled \
@@ -61,20 +73,21 @@ az webapp config appsettings set -g apisfield -n apisfield-api -o none --setting
   "ConnectionStrings__Default=Data Source=/home/data/apisfield.db" \
   Photos__Path=/home/data/fotos \
   Jwt__Key="$(openssl rand -base64 48)" \
-  Seed__AdminPassword="<palavra-passe do admin>"
+  Seed__AdminPassword="<palavra-passe do admin>" \
+  Seed__UserPassword="<palavra-passe dos apicultores>"
 ```
 
-A palavra-passe do admin só é usada quando a base de dados é criada; mudar a definição depois não altera a conta. O plano B1 é cobrado enquanto existir. Para apagar tudo: `az group delete -n apisfield`.
+As palavras-passe só são usadas quando a base de dados é criada; mudar as definições depois não altera as contas. O plano B1 é cobrado enquanto existir. Para apagar tudo: `az group delete -n apisfield`.
 
 ## Utilizadores iniciais
 
-| Email | Palavra-passe | Papel |
+| Email | Palavra-passe (só em desenvolvimento) | Papel |
 |---|---|---|
-| admin@apisfield.pt | Admin2026! (só em desenvolvimento) | admin |
+| admin@apisfield.pt | Admin2026! | admin |
 | andre@apisfield.pt | Abelha2026! | apicultor (4 colmeias) |
 | samuel@apisfield.pt | Abelha2026! | apicultor (2 colmeias) |
 
-No Azure, a palavra-passe do admin é outra: vem da definição `Seed__AdminPassword` e não está no repositório, que é público. Em desenvolvimento vem de `appsettings.Development.json`.
+No Azure, as palavras-passe são outras: vêm das definições `Seed__AdminPassword` e `Seed__UserPassword` e não estão no repositório, que é público. Em desenvolvimento vêm de `appsettings.Development.json`.
 
 ## Documentação
 
