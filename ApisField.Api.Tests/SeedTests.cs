@@ -96,26 +96,34 @@ public class SeedTests
         Assert.False(PasswordHasher.Verify("errada", admin.PasswordHash));
     }
 
-    [Fact]
-    public void Seed_PalavraPasseDoAdminVemDaConfiguracao()
+    [Theory]
+    [InlineData("Seed:AdminPassword", "Admin2026!", "admin", 1)]
+    [InlineData("Seed:UserPassword", "Abelha2026!", "user", 2)]
+    public void Seed_PalavrasPasseVemDaConfiguracao(string chave, string doReadme, string papel, int contas)
     {
         using var original = new ApiFactory();
-        using var factory = original.WithWebHostBuilder(b => b.UseSetting("Seed:AdminPassword", "OutraPalavra2026!"));
+        using var factory = original.WithWebHostBuilder(b => b.UseSetting(chave, "OutraPalavra2026!"));
         using var scope = factory.Services.CreateScope();
-        var admin = scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.Single(u => u.Role == "admin");
+        var users = scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.Where(u => u.Role == papel).ToList();
 
-        Assert.True(PasswordHasher.Verify("OutraPalavra2026!", admin.PasswordHash));
-        Assert.False(PasswordHasher.Verify("Admin2026!", admin.PasswordHash));
+        Assert.Equal(contas, users.Count);
+        Assert.All(users, u =>
+        {
+            Assert.True(PasswordHasher.Verify("OutraPalavra2026!", u.PasswordHash));
+            Assert.False(PasswordHasher.Verify(doReadme, u.PasswordHash));
+        });
     }
 
-    [Fact]
-    public void Seed_SemPalavraPasseDoAdmin_NaoArranca()
+    [Theory]
+    [InlineData("Seed:AdminPassword")]
+    [InlineData("Seed:UserPassword")]
+    public void Seed_SemPalavraPasse_NaoArranca(string chave)
     {
         using var original = new ApiFactory();
-        using var factory = original.WithWebHostBuilder(b => b.UseSetting("Seed:AdminPassword", ""));
+        using var factory = original.WithWebHostBuilder(b => b.UseSetting(chave, ""));
 
         var erro = Assert.Throws<InvalidOperationException>(() => factory.Services);
-        Assert.Contains("Seed:AdminPassword", erro.Message);
+        Assert.Contains(chave, erro.Message);
     }
 
     [Fact]
