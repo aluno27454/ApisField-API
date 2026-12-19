@@ -2,7 +2,7 @@ namespace ApisField.Api.Data;
 
 /// <summary>Dados iniciais fictícios, mas plausíveis, da região de Tomar (exemplos da Hive Box).</summary>
 /// <remarks>
-/// Os utilizadores e as palavras-passe coincidem com a tabela do README, para quem testar a app.
+/// Os utilizadores coincidem com a tabela do README; as palavras-passe vêm da configuração.
 /// As datas são relativas ao momento do seed, para as visitas parecerem sempre recentes.
 /// </remarks>
 public static class Seed
@@ -14,25 +14,25 @@ public static class Seed
     /// Grava tudo num único <c>SaveChanges</c>, ou seja, numa só transação: ou fica tudo, ou nada.
     /// </remarks>
     /// <param name="db">Base de dados a preencher.</param>
-    /// <param name="adminPassword">
-    /// Palavra-passe do administrador (<c>Seed:AdminPassword</c>). Não está no código porque o repositório
-    /// é público e esta conta vê e altera os dados de todos.
+    /// <param name="configuration">
+    /// Configuração com as palavras-passe das contas iniciais: <c>Seed:AdminPassword</c> (administrador) e
+    /// <c>Seed:UserPassword</c> (os dois apicultores). Não estão no código porque o repositório é público
+    /// e, com elas, qualquer pessoa podia alterar os dados da API no Azure.
     /// </param>
-    /// <exception cref="InvalidOperationException">Se for preciso criar o administrador e a palavra-passe faltar.</exception>
-    public static void Run(AppDbContext db, string? adminPassword)
+    /// <exception cref="InvalidOperationException">Se for preciso criar as contas e faltar uma das palavras-passe.</exception>
+    public static void Run(AppDbContext db, IConfiguration configuration)
     {
         if (db.Users.Any()) return;
 
-        if (string.IsNullOrWhiteSpace(adminPassword))
-            throw new InvalidOperationException(
-                "Falta a palavra-passe do administrador, Seed:AdminPassword. Em produção define-se na variável de ambiente Seed__AdminPassword.");
+        var adminPassword = Password(configuration, "AdminPassword");
+        var userPassword = Password(configuration, "UserPassword");
 
         var now = DateTime.UtcNow;
 
         // Utilizadores (ver README).
         var admin = new User { Name = "Administrador", Email = "admin@apisfield.pt", PasswordHash = PasswordHasher.Hash(adminPassword), Role = "admin" };
-        var andre = new User { Name = "André Vassalo", Email = "andre@apisfield.pt", PasswordHash = PasswordHasher.Hash("Abelha2026!") };
-        var samuel = new User { Name = "Samuel Ponte", Email = "samuel@apisfield.pt", PasswordHash = PasswordHasher.Hash("Abelha2026!") };
+        var andre = new User { Name = "André Vassalo", Email = "andre@apisfield.pt", PasswordHash = PasswordHasher.Hash(userPassword) };
+        var samuel = new User { Name = "Samuel Ponte", Email = "samuel@apisfield.pt", PasswordHash = PasswordHasher.Hash(userPassword) };
         db.Users.AddRange(admin, andre, samuel);
 
         // Apiários: 2 do André, 1 do Samuel.
@@ -85,4 +85,11 @@ public static class Seed
         db.Visits.AddRange(visits);
         db.SaveChanges();
     }
+
+    /// <summary>Lê a palavra-passe <c>Seed:{name}</c> da configuração.</summary>
+    private static string Password(IConfiguration configuration, string name) =>
+        configuration[$"Seed:{name}"] is { } password && !string.IsNullOrWhiteSpace(password)
+            ? password
+            : throw new InvalidOperationException(
+                $"Falta a palavra-passe Seed:{name} das contas iniciais. Em produção define-se na variável de ambiente Seed__{name}.");
 }
