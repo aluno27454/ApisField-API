@@ -73,6 +73,18 @@ Nenhuma colmeia tem hardware real, nem as criadas na app nem as dos dados inicia
 
 O histórico (`HiveHistory`) tem um valor por dia, dos últimos 7 dias, do mais antigo para hoje: a leitura do meio-dia (UTC) ou, hoje antes do meio-dia, a de agora. `temperature` é a temperatura interior. Os dias antes do registo da colmeia têm `value` 0.
 
+## Envios repetidos
+
+Se a app enviar uma visita ou uma fotografia e a resposta se perder, tem de a enviar outra vez. Para não ficar repetida, a app cria um UUID quando a grava no telemóvel e manda-o como `clientId` em todas as tentativas: nas visitas, no corpo; nas fotografias, no endereço, porque o corpo é a imagem. É opcional: sem ele, cada envio cria um registo novo.
+
+| | Visita | Fotografia |
+|---|---|---|
+| Único por | Autor | Visita |
+| `clientId` novo | 201 com a `Visit` criada | 201 `{ id }` |
+| `clientId` já usado | 200 com a `Visit` que existe, sem a alterar | 200 com o `{ id }` da que existe, mesmo que a visita já tenha 5 |
+
+O pedido repetido é validado como o primeiro, por isso tem de ir completo. Se a visita ou a fotografia tiver sido apagada entretanto, o `clientId` volta a contar como novo. O `clientId` não aparece nas respostas.
+
 ## Rotas
 
 | Método | Rota | Corpo | Resposta |
@@ -97,10 +109,10 @@ O histórico (`HiveHistory`) tem um valor por dia, dos últimos 7 dias, do mais 
 | PATCH | `/api/alerts/read-all` | — | 204 |
 | GET | `/api/visits?hiveId=` | — | `Visit[]`, do mais recente para o mais antigo; `hiveId` é opcional (404 se a colmeia for de outro utilizador) |
 | GET | `/api/visits/{id}` | — | `Visit` |
-| POST | `/api/hives/{hiveId}/visits` | `{ date, queenSeen, broodLevel, temperament, treatment, notes, latitude, longitude }` | 201 `Visit` |
-| PUT | `/api/visits/{id}` | igual ao POST | `Visit` |
+| POST | `/api/hives/{hiveId}/visits` | `{ date, queenSeen, broodLevel, temperament, treatment, notes, latitude, longitude, clientId }` | 201 `Visit` · 200 se o envio for repetido (ver [Envios repetidos](#envios-repetidos)) |
+| PUT | `/api/visits/{id}` | igual ao POST; o `clientId` é ignorado | `Visit` |
 | DELETE | `/api/visits/{id}` | — | 204 |
-| POST | `/api/visits/{id}/photos` | corpo binário `image/jpeg` | 201 `{ id }` |
+| POST | `/api/visits/{id}/photos?clientId=` | corpo binário `image/jpeg` | 201 `{ id }` · 200 se o envio for repetido (ver [Envios repetidos](#envios-repetidos)) |
 | GET | `/api/photos/{id}` | — | `image/jpeg` |
 | DELETE | `/api/photos/{id}` | — | 204 |
 
@@ -119,4 +131,5 @@ O histórico (`HiveHistory`) tem um valor por dia, dos últimos 7 dias, do mais 
 | `broodLevel` / `temperament` | Valores do contrato |
 | `treatment` | Até 200 caracteres |
 | `notes` | Até 500 caracteres |
+| `clientId` | Opcional; um UUID com hífenes (`0f8fad5b-d9cb-469f-a165-70867728950e`) |
 | Fotos | JPEG, até 2 MB; no máximo 5 por visita. O erro vem no campo `photo` |
