@@ -160,6 +160,12 @@ public class Visit
     public int AuthorId { get; set; }
     public User? Author { get; set; }
 
+    /// <summary>
+    /// Identificador criado pela app, igual em todas as tentativas de enviar esta visita. Único por autor:
+    /// é o que impede uma visita repetida quando a resposta ao primeiro envio se perde. Não sai na API.
+    /// </summary>
+    public Guid? ClientId { get; set; }
+
     public List<Photo> Photos { get; set; } = [];
 }
 
@@ -173,4 +179,7 @@ public class Photo
 
     /// <summary>Nome do ficheiro na pasta das fotografias, gerado pela API.</summary>
     public required string FileName { get; set; }
+
+    /// <summary>Como <see cref="Visit.ClientId"/>, mas único por visita.</summary>
+    public Guid? ClientId { get; set; }
 }

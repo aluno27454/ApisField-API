@@ -9,6 +9,7 @@ namespace ApisField.Api.Models;
 /// <remarks>
 /// A data e <c>queenSeen</c> são anuláveis só para se distinguir um campo em falta do valor por omissão
 /// (0001-01-01 ou <c>false</c>), que passaria como válido.
+/// O <c>clientId</c> só conta no POST: o PUT ignora-o, por isso é validado no controller e não aqui.
 /// </remarks>
 public record VisitRequest(
     [Required(ErrorMessage = "A data é obrigatória.")]
@@ -33,7 +34,9 @@ public record VisitRequest(
     double? Latitude,
 
     [Range(-180d, 180d, ErrorMessage = "A longitude tem de estar entre -180 e 180.")]
-    double? Longitude) : IValidatableObject
+    double? Longitude,
+
+    string? ClientId) : IValidatableObject
 {
     /// <summary>Tolerância para relógios adiantados: a app pode ter a hora uns minutos à frente da do servidor.</summary>
     private static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(5);
