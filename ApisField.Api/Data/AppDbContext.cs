@@ -33,6 +33,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         // O registo devolve 409 para emails repetidos; o índice garante-o mesmo com pedidos em simultâneo.
         b.Entity<User>().HasIndex(u => u.Email).IsUnique();
 
+        // Repetir um envio não cria outra visita nem outra fotografia (contrato). O SQLite aceita vários NULL
+        // num índice único, por isso os registos sem ClientId não chocam entre si.
+        b.Entity<Visit>().HasIndex(v => new { v.AuthorId, v.ClientId }).IsUnique();
+        b.Entity<Photo>().HasIndex(p => new { p.VisitId, p.ClientId }).IsUnique();
+
         // Um apiário com colmeias não se apaga (409): a base de dados também o recusa, mesmo com pedidos em simultâneo.
         b.Entity<Hive>().HasOne(h => h.Apiary).WithMany(a => a.Hives).OnDelete(DeleteBehavior.Restrict);
 

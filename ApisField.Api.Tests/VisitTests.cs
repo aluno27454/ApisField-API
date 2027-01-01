@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 namespace ApisField.Api.Tests;
 
@@ -219,6 +221,130 @@ public class VisitTests
 
         Assert.Equal(HttpStatusCode.NoContent, (await andre.DeleteAsync($"/api/visits/{visit}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await andre.GetAsync($"/api/visits/{visit}")).StatusCode);
+    }
+
+    // ---- Envio repetido (clientId) ----
+
+    private static async Task<VisitDto> LerAsync(HttpResponseMessage res, HttpStatusCode esperado)
+    {
+        Assert.Equal(esperado, res.StatusCode);
+        return (await res.Content.ReadFromJsonAsync<VisitDto>())!;
+    }
+
+    private static async Task AssertClientIdInvalido(HttpResponseMessage res)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        var errors = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        Assert.Equal(["clientId"], errors.EnumerateObject().Select(e => e.Name));
+    }
+
+    [Fact]
+    public async Task Repetir_ComOMesmoClientId_Devolve200ComAVisitaQueExiste_SemAAlterar()
+    {
+        using var f = new ApiFactory();
+        var andre = await f.AndreAsync();
+        var (hive, _) = DoAndre(f);
+        var corpo = Corpo("clientId", Guid.NewGuid());
+
+        var criada = await LerAsync(await andre.PostAsJsonAsync($"/api/hives/{hive}/visits", corpo), HttpStatusCode.Created);
+        corpo["notes"] = "Outras notas.";
+        var repetida = await LerAsync(await andre.PostAsJsonAsync($"/api/hives/{hive}/visits", corpo), HttpStatusCode.OK);
+
+        Assert.Equal(criada.Id, repetida.Id);
+        Assert.Equal("Colmeia do Nabão", repetida.HiveName);
+        Assert.Equal("Tudo bem.", repetida.Notes);
+        Assert.Equal("Tudo bem.", f.Query(db => db.Visits.Single(v => v.Id == criada.Id).Notes));
+        Assert.Equal(9, f.Query(db => db.Visits.Count()));
+    }
+
+    [Fact]
+    public async Task Criar_ComClientIdsDiferentesOuSemEle_CriaSempreUmaVisitaNova()
+    {
+        using var f = new ApiFactory();
+        var andre = await f.AndreAsync();
+        var (hive, _) = DoAndre(f);
+
+        foreach (var corpo in new[] { Corpo("clientId", Guid.NewGuid()), Corpo("clientId", Guid.NewGuid()), Corpo("clientId", null), Corpo(), Corpo() })
+            await LerAsync(await andre.PostAsJsonAsync($"/api/hives/{hive}/visits", corpo), HttpStatusCode.Created);
+
+        Assert.Equal(13, f.Query(db => db.Visits.Count()));
+    }
+
+    [Fact]
+    public async Task ClientId_DeOutroAutor_NuncaDevolveAVisitaDele()
+    {
+        using var f = new ApiFactory();
+        var (hive, _) = DoAndre(f);
+        var corpo = Corpo("clientId", Guid.NewGuid());
+
+        var doAndre = await LerAsync(await (await f.AndreAsync()).PostAsJsonAsync($"/api/hives/{hive}/visits", corpo), HttpStatusCode.Created);
+        var doSamuel = await LerAsync(await (await f.SamuelAsync())
+            .PostAsJsonAsync($"/api/hives/{HiveId(f, "Carvalhal")}/visits", corpo), HttpStatusCode.Created);
+        // O admin vê a visita do André, mas não é o autor dela.
+        var doAdmin = await LerAsync(await (await f.AdminAsync()).PostAsJsonAsync($"/api/hives/{hive}/visits", corpo), HttpStatusCode.Created);
+
+        Assert.Equal(3, new[] { doAndre.Id, doSamuel.Id, doAdmin.Id }.Distinct().Count());
+        Assert.Equal(3, new[] { doAndre.AuthorId, doSamuel.AuthorId, doAdmin.AuthorId }.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Repetir_AoMesmoTempo_CriaUmaSoVisita_ENenhumDaErro()
+    {
+        using var f = new ApiFactory();
+        var andre = await f.AndreAsync();
+        var (hive, _) = DoAndre(f);
+        var corpo = Corpo("clientId", Guid.NewGuid());
+
+        var respostas = await Task.WhenAll(Enumerable.Range(0, 8)
+            .Select(_ => andre.PostAsJsonAsync($"/api/hives/{hive}/visits", corpo)));
+
+        Assert.Single(respostas, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Equal(7, respostas.Count(r => r.StatusCode == HttpStatusCode.OK));
+        var ids = await Task.WhenAll(respostas.Select(async r => (await r.Content.ReadFromJsonAsync<VisitDto>())!.Id));
+        Assert.Single(ids.Distinct());
+        Assert.Equal(9, f.Query(db => db.Visits.Count()));
+    }
+
+    [Fact]
+    public void BaseDeDados_RecusaOMesmoClientIdDuasVezesNoMesmoAutor()
+    {
+        using var f = new ApiFactory();
+        var (hive, _) = DoAndre(f); // tem duas visitas, ambas do André
+
+        var erro = Assert.Throws<SqliteException>(() => f.Query(db =>
+            db.Database.ExecuteSql($"UPDATE Visits SET ClientId = 'repetido' WHERE HiveId = {hive}")));
+        Assert.Contains("UNIQUE", erro.Message);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("")]
+    [InlineData("0f8fad5bd9cb469fa16570867728950e")] // sem hífenes
+    public async Task ClientId_QueNaoEUmUuid_Devolve400(string clientId)
+    {
+        using var f = new ApiFactory();
+        var (hive, _) = DoAndre(f);
+
+        await AssertClientIdInvalido(await (await f.AndreAsync())
+            .PostAsJsonAsync($"/api/hives/{hive}/visits", Corpo("clientId", clientId)));
+        Assert.Equal(8, f.Query(db => db.Visits.Count()));
+    }
+
+    [Fact]
+    public async Task Editar_IgnoraOClientId()
+    {
+        using var f = new ApiFactory();
+        var andre = await f.AndreAsync();
+        var (hive, _) = DoAndre(f);
+        var corpo = Corpo("clientId", Guid.NewGuid());
+        var criada = await LerAsync(await andre.PostAsJsonAsync($"/api/hives/{hive}/visits", corpo), HttpStatusCode.Created);
+
+        foreach (var outro in new object?[] { Guid.NewGuid(), null, "abc" })
+            await LerAsync(await andre.PutAsJsonAsync($"/api/visits/{criada.Id}", Corpo("clientId", outro)), HttpStatusCode.OK);
+
+        // O identificador original continua a ser o desta visita.
+        var repetida = await LerAsync(await andre.PostAsJsonAsync($"/api/hives/{hive}/visits", corpo), HttpStatusCode.OK);
+        Assert.Equal(criada.Id, repetida.Id);
     }
 
     // ---- Validação ----

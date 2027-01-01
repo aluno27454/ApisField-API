@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace ApisField.Api.Tests;
@@ -144,6 +145,105 @@ public class PhotoTests
 
         Assert.Equal(HttpStatusCode.InternalServerError, res.StatusCode);
         Assert.Empty(Ficheiros(f));
+    }
+
+    // ---- Envio repetido (clientId) ----
+
+    private static Task<HttpResponseMessage> EnviarComClientIdAsync(HttpClient client, int visit, object clientId)
+    {
+        var content = new ByteArrayContent(Jpeg());
+        content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        return client.PostAsync($"/api/visits/{visit}/photos?clientId={clientId}", content);
+    }
+
+    private static async Task<int> LerIdAsync(HttpResponseMessage res, HttpStatusCode esperado)
+    {
+        Assert.Equal(esperado, res.StatusCode);
+        return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+    }
+
+    [Fact]
+    public async Task Repetir_AQuintaFoto_Devolve200ComAQueExiste_SemGravarOutroFicheiro()
+    {
+        using var f = new ApiFactory();
+        var andre = await f.AndreAsync();
+        var visit = VisitaDoAndre(f);
+        for (var i = 0; i < 4; i++) await EnviarOkAsync(andre, visit, Jpeg());
+        var clientId = Guid.NewGuid();
+
+        var id = await LerIdAsync(await EnviarComClientIdAsync(andre, visit, clientId), HttpStatusCode.Created);
+        var repetida = await LerIdAsync(await EnviarComClientIdAsync(andre, visit, clientId), HttpStatusCode.OK);
+
+        Assert.Equal(id, repetida);
+        Assert.Equal(5, f.Query(db => db.Photos.Count()));
+        Assert.Equal(5, Ficheiros(f).Length);
+        // Uma fotografia nova continua a não caber.
+        Assert.Equal(HttpStatusCode.BadRequest, (await EnviarComClientIdAsync(andre, visit, Guid.NewGuid())).StatusCode);
+    }
+
+    [Fact]
+    public async Task ClientId_NoutraVisita_CriaOutraFoto()
+    {
+        using var f = new ApiFactory();
+        var andre = await f.AndreAsync();
+        var outra = f.Query(db => db.Visits.First(v => v.Hive!.Name == "Alecrim").Id);
+        var clientId = Guid.NewGuid();
+
+        var id = await LerIdAsync(await EnviarComClientIdAsync(andre, VisitaDoAndre(f), clientId), HttpStatusCode.Created);
+        Assert.NotEqual(id, await LerIdAsync(await EnviarComClientIdAsync(andre, outra, clientId), HttpStatusCode.Created));
+    }
+
+    [Fact]
+    public async Task Repetir_AoMesmoTempo_GuardaUmaSoFoto_ENenhumDaErro()
+    {
+        using var f = new ApiFactory();
+        var andre = await f.AndreAsync();
+        var visit = VisitaDoAndre(f);
+        var clientId = Guid.NewGuid();
+
+        var respostas = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => EnviarComClientIdAsync(andre, visit, clientId)));
+
+        Assert.Single(respostas, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Equal(7, respostas.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(1, f.Query(db => db.Photos.Count()));
+        Assert.Single(Ficheiros(f));
+    }
+
+    [Fact]
+    public async Task BaseDeDados_RecusaOMesmoClientIdDuasVezesNaMesmaVisita()
+    {
+        using var f = new ApiFactory();
+        var andre = await f.AndreAsync();
+        var visit = VisitaDoAndre(f);
+        await EnviarOkAsync(andre, visit, Jpeg());
+        await EnviarOkAsync(andre, visit, Jpeg());
+
+        var erro = Assert.Throws<SqliteException>(() => f.Query(db =>
+            db.Database.ExecuteSqlRaw("UPDATE Photos SET ClientId = 'repetido'")));
+        Assert.Contains("UNIQUE", erro.Message);
+    }
+
+    [Fact]
+    public async Task ClientId_QueNaoEUmUuid_Devolve400()
+    {
+        using var f = new ApiFactory();
+        var res = await EnviarComClientIdAsync(await f.AndreAsync(), VisitaDoAndre(f), "abc");
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        var errors = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        Assert.Equal(["clientId"], errors.EnumerateObject().Select(e => e.Name));
+        Assert.Empty(Ficheiros(f));
+    }
+
+    [Fact]
+    public async Task Repetir_NaVisitaDeOutroUtilizador_Devolve404()
+    {
+        using var f = new ApiFactory();
+        var visit = VisitaDoAndre(f);
+        var clientId = Guid.NewGuid();
+        await LerIdAsync(await EnviarComClientIdAsync(await f.AndreAsync(), visit, clientId), HttpStatusCode.Created);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await EnviarComClientIdAsync(await f.SamuelAsync(), visit, clientId)).StatusCode);
     }
 
     [Fact]
